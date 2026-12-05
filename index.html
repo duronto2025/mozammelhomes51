@@ -1,0 +1,2347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOZAMMEL HOMES — Service Charge Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', 'Noto Sans Bengali', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background-color: #ffffff !important;
+      }
+      body.printing-receipt > header,
+      body.printing-receipt > main,
+      body.printing-receipt > #receiptPreviewModal {
+        display: none !important;
+      }
+      #directPrintRoot {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 12px !important;
+        background: #ffffff !important;
+      }
+      .print-only-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      #printableReceiptSheet,
+      #receiptPreviewCard {
+        display: block !important;
+        box-shadow: none !important;
+        border: 2px solid #0f172a !important;
+      }
+      .two-up-print-grid {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 18mm !important;
+      }
+      .cut-divider-line {
+        border-top: 1.5px dashed #64748b !important;
+        margin: 8mm 0 !important;
+        padding: 4mm 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Mandatory Login Lock Screen -->
+  <div id="loginLockOverlay" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">
+          MH
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">MOZAMMEL HOMES</h2>
+          <p class="text-xs text-slate-500">51, North Mugdapara, Dhaka-1214. • Sign In Required</p>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+        Enter your User ID / Email and Password issued by Admin (<span class="font-semibold text-slate-800">mozammel.homes@gmail.com</span>).
+      </p>
+
+      <form id="mandatoryLoginForm" onsubmit="event.preventDefault(); handleMandatoryLogin();" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">User ID or Email</label>
+          <input
+            id="loginIdentifierInput"
+            type="text"
+            required
+            placeholder="e.g. mozammel.homes@gmail.com or member1"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input
+            id="loginPasswordInput"
+            type="password"
+            required
+            placeholder="Enter password"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+          />
+        </div>
+        <p id="loginErrorText" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+        <button
+          type="submit"
+          class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
+        >
+          🔐 Sign In to System
+        </button>
+      </form>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
+        <p>New user accounts &amp; passwords are created only by Admin after sign-in.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional PIN Lock Screen -->
+  <div id="pinLockOverlay" class="hidden fixed inset-0 z-40 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="text-base font-extrabold text-slate-900 mb-1">Screen PIN Lock</h3>
+      <p class="text-xs text-slate-500 mb-4">Enter 4–6 digit PIN to unlock screen.</p>
+      <form onsubmit="event.preventDefault(); unlockPinScreen();" class="space-y-3">
+        <input
+          id="pinUnlockInput"
+          type="password"
+          inputmode="numeric"
+          maxlength="6"
+          required
+          placeholder="••••"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-center tracking-widest text-base font-bold focus:border-blue-600 focus:outline-none"
+        />
+        <p id="pinUnlockError" class="hidden text-xs text-rose-600 font-semibold"></p>
+        <button type="submit" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 text-sm cursor-pointer">
+          Unlock Screen
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-base shadow-sm">
+          MH
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="headerTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">
+              MOZAMMEL HOMES
+            </h1>
+            <span id="roleBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+              ADMIN
+            </span>
+            <span id="syncStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              Local Only
+            </span>
+          </div>
+          <p id="headerSubtitle" class="text-xs text-slate-500">
+            51, North Mugdapara, Dhaka-1214. • 36 Units (1A–9D) Service Charge System
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <span id="activeUserLabel" class="text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+          —
+        </span>
+        <button
+          id="usersBtn"
+          type="button"
+          onclick="openUsersModal()"
+          class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
+        >
+          👤 Users &amp; Passwords
+        </button>
+        <button
+          id="cloudSyncBtn"
+          type="button"
+          onclick="openCloudSyncModal()"
+          class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
+        >
+          ☁️ Cloud Sync
+        </button>
+        <button
+          id="pinSettingsBtn"
+          type="button"
+          onclick="openPinSettingsModal()"
+          class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+        >
+          🔒 PIN
+        </button>
+        <button
+          type="button"
+          onclick="exportBackupJson()"
+          class="admin-only text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition cursor-pointer"
+        >
+          ⬇ Backup JSON
+        </button>
+        <label class="admin-only text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition cursor-pointer">
+          ⬆ Restore
+          <input type="file" accept=".json" onchange="handleRestoreJson(event)" class="hidden" />
+        </label>
+        <button
+          id="resetDataBtn"
+          type="button"
+          onclick="openResetModal()"
+          class="admin-only text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+        >
+          ↺ Reset
+        </button>
+        <button
+          type="button"
+          onclick="logoutUser()"
+          class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+        >
+          Logout
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 border-t border-slate-100 flex items-center gap-1 overflow-x-auto">
+      <button id="tab-entry" type="button" onclick="switchTab('entry')" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap cursor-pointer">
+        1. Entry
+      </button>
+      <button id="tab-monthly" type="button" onclick="switchTab('monthly')" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer">
+        2. Monthly Collect
+      </button>
+      <button id="tab-yearly" type="button" onclick="switchTab('yearly')" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer">
+        3. Yearly Collect
+      </button>
+      <button id="tab-units" type="button" onclick="switchTab('units')" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer">
+        4. Unit Setup
+      </button>
+      <button id="tab-expenses" type="button" onclick="switchTab('expenses')" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer">
+        5. Expenses
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- TAB 1: ENTRY -->
+    <section id="view-entry" class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 print-only-card">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Service Charge Entry</h2>
+            <p class="text-xs text-slate-500">Pick a unit in top-to-bottom group serial order (1A–9A, 1B–9B, 1C–9C, 1D–9D) or choose/type Unit ID.</p>
+          </div>
+          <div class="flex items-center gap-2 no-print">
+            <button
+              type="button"
+              onclick="openReceiptsModal()"
+              class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+            >
+              🧾 Receipts History
+            </button>
+            <button
+              id="printReceiptBtn"
+              type="button"
+              onclick="handlePrintReceipt()"
+              class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+            >
+              🖨️ Print Receipt
+            </button>
+          </div>
+        </div>
+
+        <!-- Dedicated Printable Receipt Sheet -->
+        <div id="printableReceiptSheet" class="hidden mb-6 rounded-2xl border-2 border-slate-800 bg-white p-6 text-slate-900">
+          <div class="flex items-start justify-between border-b-2 border-blue-900 pb-3.5 mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-blue-900 text-white flex items-center justify-center font-extrabold text-base">
+                MH
+              </div>
+              <div>
+                <h3 class="text-xl font-extrabold tracking-tight text-blue-950">MOZAMMEL HOMES</h3>
+                <p class="text-xs text-slate-600">51, North Mugdapara, Dhaka-1214.</p>
+                <span class="inline-block mt-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-900 border border-blue-200">
+                  Service Charge Money Receipt
+                </span>
+              </div>
+            </div>
+            <div class="text-right text-xs space-y-1 tabular-nums bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+              <p><span class="font-semibold text-slate-500">Receipt No:</span> <span id="rcptNoText" class="font-extrabold text-blue-950">—</span></p>
+              <p><span class="font-semibold text-slate-500">Payment Date:</span> <span id="rcptDateText" class="font-bold text-slate-800">—</span></p>
+              <p><span class="font-semibold text-slate-500">Billing Period:</span> <span id="rcptPeriodText" class="font-bold text-emerald-700">—</span></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-xs bg-gradient-to-r from-blue-50/70 via-slate-50 to-emerald-50/70 p-3.5 rounded-xl border border-slate-200 tabular-nums">
+            <div>
+              <p class="text-[11px] font-semibold text-slate-500">Unit ID</p>
+              <p id="rcptUnitText" class="text-sm font-extrabold text-slate-900 mt-0.5">—</p>
+            </div>
+            <div>
+              <p class="text-[11px] font-semibold text-slate-500">Occupant</p>
+              <p id="rcptOccupantText" class="text-sm font-bold text-slate-900 mt-0.5">—</p>
+            </div>
+            <div>
+              <p class="text-[11px] font-semibold text-slate-500">Payment Method</p>
+              <p id="rcptMethodText" class="text-sm font-bold text-blue-900 mt-0.5">—</p>
+            </div>
+            <div class="bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
+              <p class="text-[11px] font-semibold text-emerald-700">Amount Paid</p>
+              <p id="rcptAmountText" class="text-base font-extrabold text-emerald-700 mt-0.5">৳0</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3 mb-6 text-xs tabular-nums">
+            <div class="border border-slate-200 bg-slate-50/70 rounded-xl p-2.5">
+              <span class="text-slate-500 block text-[11px]">Monthly Charge</span>
+              <span id="rcptChargeText" class="font-extrabold text-slate-900 text-sm">৳0</span>
+            </div>
+            <div class="border border-emerald-200 bg-emerald-50/60 rounded-xl p-2.5">
+              <span class="text-emerald-700 block text-[11px]">Month Collected</span>
+              <span id="rcptCollectedText" class="font-extrabold text-emerald-700 text-sm">৳0</span>
+            </div>
+            <div class="border border-rose-200 bg-rose-50/60 rounded-xl p-2.5">
+              <span class="text-rose-700 block text-[11px]">Month Due</span>
+              <span id="rcptDueText" class="font-extrabold text-rose-700 text-sm">৳0</span>
+            </div>
+          </div>
+
+          <div class="flex items-end justify-between gap-12 pt-5 border-t border-dashed border-slate-300 text-xs whitespace-nowrap">
+            <div class="text-left">
+              <span class="text-slate-500">Issued By:</span>
+              <span id="rcptIssuedByText" class="font-semibold text-slate-800 ml-1">mozammel.homes@gmail.com</span>
+            </div>
+            <div class="ml-auto inline-flex flex-col items-center text-center">
+              <span class="inline-block w-48 border-b border-slate-700 mb-1"></span>
+              <span class="font-bold text-slate-800 text-center">Authorized Signature</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Select Unit Grid -->
+        <div class="mb-6 no-print">
+          <div class="flex items-center justify-between mb-2">
+            <span id="quickUnitLabel" class="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Quick Select Unit (1A–9A, 1B–9B, 1C–9C, 1D–9D)
+            </span>
+            <span id="quickUnitPeriodHint" class="text-xs text-slate-500 tabular-nums"></span>
+          </div>
+          <div id="quickUnitPills" class="grid grid-cols-3 sm:grid-cols-9 gap-1.5"></div>
+        </div>
+
+        <form id="serviceChargeForm" onsubmit="event.preventDefault(); handleSaveAndSync();" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit ID (1A–9D)</label>
+            <div class="flex gap-1.5">
+              <select
+                id="entryUnitSelect"
+                onchange="onEntryUnitSelectChange(this.value)"
+                class="w-1/2 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-semibold bg-white focus:border-blue-600 focus:outline-none"
+              ></select>
+              <input
+                id="entryUnitInput"
+                type="text"
+                maxlength="3"
+                placeholder="1A"
+                oninput="onEntryUnitInputChange(this.value)"
+                class="w-1/2 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-bold uppercase focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Receipt / Voucher No.</label>
+            <input
+              id="entryReceiptNo"
+              type="text"
+              placeholder="Auto if blank (e.g. MH-2026-001)"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Payment Date</label>
+            <input
+              id="entryDate"
+              type="date"
+              required
+              onchange="recalculateEntryLive()"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Year</label>
+              <select
+                id="entryYear"
+                onchange="recalculateEntryLive(); updateQuickUnitHint();"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm font-semibold bg-white focus:border-blue-600 focus:outline-none"
+              ></select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Month</label>
+              <select
+                id="entryMonth"
+                onchange="recalculateEntryLive(); updateQuickUnitHint();"
+                class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm font-semibold bg-white focus:border-blue-600 focus:outline-none"
+              ></select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Amount Paid (৳)</label>
+            <input
+              id="entryAmount"
+              type="number"
+              min="0"
+              step="1"
+              required
+              oninput="recalculateEntryLive()"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold tabular-nums focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Payment Method</label>
+            <select
+              id="entryMethod"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-blue-600 focus:outline-none"
+            >
+              <option value="Cash">Cash</option>
+              <option value="bKash">bKash</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Check">Check</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-2 flex items-end gap-2 no-print">
+            <button
+              id="saveEntryBtn"
+              type="submit"
+              class="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 text-sm shadow-sm transition cursor-pointer"
+            >
+              💾 Save &amp; Sync
+            </button>
+            <button
+              type="button"
+              onclick="fillFullMonthDue()"
+              class="rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold py-2.5 px-3.5 text-xs transition cursor-pointer"
+            >
+              Fill Month Due
+            </button>
+          </div>
+        </form>
+
+        <!-- Live Unit Calculation Summary -->
+        <div class="mt-6 pt-5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <p class="text-[11px] font-semibold text-slate-500">Selected Unit</p>
+            <p id="liveUnitDisplay" class="text-base font-extrabold text-slate-900 mt-0.5">—</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <p class="text-[11px] font-semibold text-slate-500">Monthly Charge</p>
+            <p id="liveMonthlyCharge" class="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">৳0</p>
+          </div>
+          <div class="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200/70">
+            <p class="text-[11px] font-semibold text-emerald-700">Month Collected</p>
+            <p id="liveMonthCollected" class="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">৳0</p>
+          </div>
+          <div class="bg-rose-50/70 rounded-xl p-3 border border-rose-200/70">
+            <p class="text-[11px] font-semibold text-rose-700">Month Due</p>
+            <p id="liveMonthDue" class="text-base font-extrabold text-rose-700 tabular-nums mt-0.5">৳0</p>
+          </div>
+          <div class="bg-blue-50/70 rounded-xl p-3 border border-blue-200/70 col-span-2 sm:col-span-1">
+            <p class="text-[11px] font-semibold text-blue-700">Yearly Collected</p>
+            <p id="liveYearlyCollected" class="text-base font-extrabold text-blue-700 tabular-nums mt-0.5">৳0</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MONTHLY COLLECT -->
+    <section id="view-monthly" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Monthly Collection Overview</h2>
+            <p class="text-xs text-slate-500">36-Unit Visual Matrix (Floor 9 → Floor 1) &amp; Group/Status Breakdown</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="monthlyYearSelect" onchange="renderMonthlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold bg-white"></select>
+            <select id="monthlyMonthSelect" onchange="renderMonthlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold bg-white"></select>
+            <select id="monthlyGroupFilter" onchange="renderMonthlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
+              <option value="ALL">All Groups (A–D)</option>
+              <option value="A">Group A (1A–9A)</option>
+              <option value="B">Group B (1B–9B)</option>
+              <option value="C">Group C (1C–9C)</option>
+              <option value="D">Group D (1D–9D)</option>
+            </select>
+            <select id="monthlyStatusFilter" onchange="renderMonthlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
+              <option value="ALL">All Status</option>
+              <option value="PAID">Paid</option>
+              <option value="PARTIAL">Partial</option>
+              <option value="UNPAID">Unpaid</option>
+              <option value="DUE_ONLY">Due Only (Partial + Unpaid)</option>
+            </select>
+            <button
+              type="button"
+              onclick="setMonthlyDueOnly()"
+              class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+            >
+              📄 Due List
+            </button>
+            <button
+              type="button"
+              onclick="exportMonthlyCsv()"
+              class="admin-only text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+            >
+              CSV
+            </button>
+          </div>
+        </div>
+
+        <div id="monthlyKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6"></div>
+
+        <div class="mb-6">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2.5">36-Unit Visual Matrix (Floor 9 → Floor 1)</h3>
+          <div id="monthlyMatrixGrid" class="space-y-2"></div>
+        </div>
+
+        <div class="mb-6">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2.5">Floor-wise Summary (1st–9th Floor)</h3>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">Floor</th>
+                  <th class="py-2.5 px-3 text-right">Target (৳)</th>
+                  <th class="py-2.5 px-3 text-right">Collected (৳)</th>
+                  <th class="py-2.5 px-3 text-right">Due (৳)</th>
+                  <th class="py-2.5 px-3 text-right">Collection %</th>
+                </tr>
+              </thead>
+              <tbody id="floorSummaryBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Unit</th>
+                <th class="py-2.5 px-3">Occupant</th>
+                <th class="py-2.5 px-3 text-right">Charge (৳)</th>
+                <th class="py-2.5 px-3 text-right">Collected (৳)</th>
+                <th class="py-2.5 px-3 text-right">Due (৳)</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: YEARLY COLLECT -->
+    <section id="view-yearly" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Yearly Collection Report (Jan–Dec)</h2>
+            <p class="text-xs text-slate-500">Annual targets, collections, dues, and collection efficiency</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="yearlyYearSelect" onchange="renderYearlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold bg-white"></select>
+            <select id="yearlyGroupFilter" onchange="renderYearlyCollect()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
+              <option value="ALL">All Groups (A–D)</option>
+              <option value="A">Group A (1A–9A)</option>
+              <option value="B">Group B (1B–9B)</option>
+              <option value="C">Group C (1C–9C)</option>
+              <option value="D">Group D (1D–9D)</option>
+            </select>
+            <button
+              type="button"
+              onclick="exportYearlyCsv()"
+              class="admin-only text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+            >
+              CSV
+            </button>
+          </div>
+        </div>
+
+        <div id="yearlyKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-2.5 sticky left-0 bg-slate-50 z-10">Unit</th>
+                <th class="py-2.5 px-2">Jan</th>
+                <th class="py-2.5 px-2">Feb</th>
+                <th class="py-2.5 px-2">Mar</th>
+                <th class="py-2.5 px-2">Apr</th>
+                <th class="py-2.5 px-2">May</th>
+                <th class="py-2.5 px-2">Jun</th>
+                <th class="py-2.5 px-2">Jul</th>
+                <th class="py-2.5 px-2">Aug</th>
+                <th class="py-2.5 px-2">Sep</th>
+                <th class="py-2.5 px-2">Oct</th>
+                <th class="py-2.5 px-2">Nov</th>
+                <th class="py-2.5 px-2">Dec</th>
+                <th class="py-2.5 px-2.5 text-right">Target</th>
+                <th class="py-2.5 px-2.5 text-right">Collected</th>
+                <th class="py-2.5 px-2.5 text-right">Due</th>
+                <th class="py-2.5 px-2.5 text-right">%</th>
+              </tr>
+            </thead>
+            <tbody id="yearlyTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: UNIT SETUP -->
+    <section id="view-units" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Unit Setup (36 Units: 1A–9D)</h2>
+            <p class="text-xs text-slate-500">Set occupant names, monthly service charges, and occupancy status (Admin only)</p>
+          </div>
+          <div class="admin-only flex flex-wrap items-center gap-2">
+            <select id="bulkTargetGroup" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
+              <option value="ALL">All 36 Units</option>
+              <option value="A">Group A (1A–9A)</option>
+              <option value="B">Group B (1B–9B)</option>
+              <option value="C">Group C (1C–9C)</option>
+              <option value="D">Group D (1D–9D)</option>
+            </select>
+            <input id="bulkChargeInput" type="number" min="0" placeholder="Charge (৳)" class="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold" />
+            <button
+              type="button"
+              onclick="applyBulkCharge()"
+              class="text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+            >
+              Apply Charge
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Unit ID</th>
+                <th class="py-2.5 px-3">Occupant Name</th>
+                <th class="py-2.5 px-3">Monthly Charge (৳)</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right">Save</th>
+              </tr>
+            </thead>
+            <tbody id="unitSetupTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: EXPENSES -->
+    <section id="view-expenses" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Building Expenses &amp; Net Balance</h2>
+            <p class="text-xs text-slate-500">Track guard salary, lift, electricity, pump, and maintenance expenses</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="expenseYearFilter" onchange="renderExpensesView()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold bg-white"></select>
+            <select id="expenseMonthFilter" onchange="renderExpensesView()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold bg-white"></select>
+          </div>
+        </div>
+
+        <div id="expenseNetCards" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6"></div>
+
+        <form id="expenseForm" onsubmit="event.preventDefault(); addExpenseEntry();" class="admin-only grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Category</label>
+            <select id="expenseCategory" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold bg-white">
+              <option value="Guard Salary">Guard Salary</option>
+              <option value="Lift Maintenance">Lift Maintenance</option>
+              <option value="Electricity Bill">Electricity Bill</option>
+              <option value="Water Pump">Water Pump</option>
+              <option value="Cleaning & Supplies">Cleaning &amp; Supplies</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Description</label>
+            <input id="expenseNote" type="text" required placeholder="e.g. Monthly guard bill" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Amount (৳)</label>
+            <input id="expenseAmount" type="number" min="1" required placeholder="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold tabular-nums" />
+          </div>
+          <div class="flex items-end">
+            <button type="submit" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-3 text-xs cursor-pointer">
+              + Add Expense
+            </button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Date</th>
+                <th class="py-2.5 px-3">Category</th>
+                <th class="py-2.5 px-3">Description</th>
+                <th class="py-2.5 px-3 text-right">Amount (৳)</th>
+                <th class="py-2.5 px-3 text-right admin-only">Action</th>
+              </tr>
+            </thead>
+            <tbody id="expensesTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADMIN ONLY: Users & Passwords Modal -->
+  <div id="usersModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Users &amp; Passwords (Admin Only)</h3>
+          <p class="text-xs text-slate-500">Linked Admin: <span class="font-semibold">mozammel.homes@gmail.com</span></p>
+        </div>
+        <button type="button" onclick="closeModal('usersModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); createUserAccountByAdmin();" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 mb-5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+          <input id="newUserName" type="text" required placeholder="e.g. Rahim Uddin" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">User ID / Email</label>
+          <input id="newUserLogin" type="text" required placeholder="e.g. rahim_member" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+          <input id="newUserPassword" type="password" required minlength="6" placeholder="Min 6 chars" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
+          <div class="flex gap-1.5">
+            <select id="newUserRole" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs font-bold bg-white">
+              <option value="MEMBER">Member</option>
+              <option value="VIEWER">Viewer</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+            <button type="submit" class="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 text-xs whitespace-nowrap cursor-pointer">
+              + Create
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+            <tr>
+              <th class="py-2 px-3">Name</th>
+              <th class="py-2 px-3">User ID / Email</th>
+              <th class="py-2 px-3">Role</th>
+              <th class="py-2 px-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase Cloud Sync Modal -->
+  <div id="cloudSyncModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Supabase Multi-Device Cloud Sync</h3>
+          <p class="text-xs text-slate-500">Sync units, entries, and expenses across devices</p>
+        </div>
+        <button type="button" onclick="closeModal('cloudSyncModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); saveSupabaseConfigAndSync();" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Project URL</label>
+          <input id="sbProjectUrl" type="url" placeholder="https://xxxx.supabase.co" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Anon Public Key</label>
+          <input id="sbAnonKey" type="text" placeholder="eyJhbGciOi..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+        </div>
+        <div class="flex items-center justify-between pt-2 gap-2">
+          <button type="button" onclick="pullFromSupabase()" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 px-3 text-xs cursor-pointer">
+            ⬇ Pull Cloud Data
+          </button>
+          <button type="submit" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 text-xs cursor-pointer">
+            ☁️ Save &amp; Sync Now
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Receipts History Modal -->
+  <div id="receiptsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-slate-900">Recent Payment Receipts</h3>
+        <button type="button" onclick="closeModal('receiptsModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+            <tr>
+              <th class="py-2 px-3">Receipt</th>
+              <th class="py-2 px-3">Date</th>
+              <th class="py-2 px-3">Unit</th>
+              <th class="py-2 px-3">Period</th>
+              <th class="py-2 px-3 text-right">Amount (৳)</th>
+              <th class="py-2 px-3 text-right">Print</th>
+              <th class="py-2 px-3 text-right admin-only">Delete</th>
+            </tr>
+          </thead>
+          <tbody id="receiptsTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Receipt Preview & Print Modal -->
+  <div id="receiptPreviewModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">
+    <div id="receiptPreviewCard" class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-900 text-white flex items-center justify-center font-extrabold text-sm">MH</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Money Receipt Preview</h3>
+            <p class="text-xs text-slate-500">MOZAMMEL HOMES • 51, North Mugdapara, Dhaka-1214.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <select
+            id="receiptCopiesMode"
+            onchange="reRenderReceiptPreviewCopies()"
+            class="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none cursor-pointer"
+          >
+            <option value="2">2 Receipts / Page (A4)</option>
+            <option value="1">1 Receipt / Page</option>
+          </select>
+          <button type="button" onclick="closeReceiptPreview()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-1.5 cursor-pointer">✕</button>
+        </div>
+      </div>
+
+      <div id="receiptPreviewBody" class="space-y-4 text-xs text-slate-800 tabular-nums"></div>
+
+      <div class="mt-5 pt-4 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeReceiptPreview()" class="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+          Close
+        </button>
+        <button type="button" onclick="triggerBrowserPrint()" class="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold shadow-sm cursor-pointer">
+          🖨️ Print Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN Settings Modal -->
+  <div id="pinSettingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-extrabold text-slate-900">Screen PIN Settings</h3>
+        <button type="button" onclick="closeModal('pinSettingsModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+      <form onsubmit="event.preventDefault(); savePinSettings();" class="space-y-3">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input id="pinEnabledCheckbox" type="checkbox" class="rounded border-slate-300" />
+          Enable Screen PIN Lock
+        </label>
+        <input id="pinCodeInput" type="password" inputmode="numeric" maxlength="6" placeholder="4–6 digit PIN" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold" />
+        <div class="flex gap-2">
+          <button type="button" onclick="lockPinNow()" class="flex-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 text-xs cursor-pointer">
+            Lock Now
+          </button>
+          <button type="submit" class="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 text-xs cursor-pointer">
+            Save PIN
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset Data Modal -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="text-base font-extrabold text-rose-700 mb-2">Reset All System Data?</h3>
+      <p class="text-xs text-slate-600 mb-4">This clears all service entries and expenses and restores default 36 units (1A–9D).</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('resetModal')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
+        <button type="button" onclick="confirmResetAllData()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <!-- Dedicated Print Root for Reliable Sandbox & Browser Printing -->
+  <div id="directPrintRoot" class="hidden"></div>
+
+  <script>
+    const STORAGE_KEY = 'mozammel_homes_sc_system_v2';
+    const ADMIN_EMAIL = 'mozammel.homes@gmail.com';
+    const FLOORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const GROUPS = ['A', 'B', 'C', 'D'];
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function hashPassword(plain) {
+      const text = String(plain || '');
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= (ch + i);
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      return `mh_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}`;
+    }
+
+    function normalizeUnitId(raw) {
+      const cleaned = String(raw || '').trim().toUpperCase();
+      if (/^[1-9][A-D]$/.test(cleaned)) {
+        return cleaned;
+      }
+      if (/^[A-D][1-9]$/.test(cleaned)) {
+        return `${cleaned[1]}${cleaned[0]}`;
+      }
+      return '1A';
+    }
+
+    function getAllUnitIds() {
+      const list = [];
+      for (const g of GROUPS) {
+        for (const f of FLOORS) {
+          list.push(`${f}${g}`);
+        }
+      }
+      return list;
+    }
+
+    function getDefaultState() {
+      const units = {};
+      for (const id of getAllUnitIds()) {
+        units[id] = {
+          id,
+          occupant: `Unit ${id}`,
+          monthlyCharge: 2000,
+          status: 'Occupied'
+        };
+      }
+      return {
+        sessionUserId: null,
+        users: [
+          {
+            id: 'usr-admin-primary',
+            name: 'Admin (Mozammel Homes)',
+            login: ADMIN_EMAIL,
+            password: hashPassword('admin123'),
+            role: 'ADMIN'
+          }
+        ],
+        units,
+        entries: [],
+        expenses: [],
+        pinSettings: { enabled: false, code: '' },
+        supabaseConfig: { url: '', anonKey: '' }
+      };
+    }
+
+    function loadState() {
+      const fallback = getDefaultState();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return fallback;
+
+        const mergedUnits = {};
+        for (const id of getAllUnitIds()) {
+          const existing = parsed.units?.[id] || fallback.units[id];
+          mergedUnits[id] = {
+            id,
+            occupant: existing.occupant || `Unit ${id}`,
+            monthlyCharge: Number(existing.monthlyCharge ?? 2000),
+            status: existing.status || 'Occupied'
+          };
+        }
+
+        const users = Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : fallback.users;
+        if (!users.some((u) => String(u.login || '').toLowerCase() === ADMIN_EMAIL)) {
+          users.unshift(fallback.users[0]);
+        }
+
+        return {
+          sessionUserId: parsed.sessionUserId || null,
+          users,
+          units: mergedUnits,
+          entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+          pinSettings: {
+            enabled: Boolean(parsed.pinSettings?.enabled),
+            code: String(parsed.pinSettings?.code || '')
+          },
+          supabaseConfig: {
+            url: String(parsed.supabaseConfig?.url || ''),
+            anonKey: String(parsed.supabaseConfig?.anonKey || '')
+          }
+        };
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    let state = loadState();
+    let selectedEntryUnit = '1A';
+    let supabaseClient = null;
+    let lastReceiptContext = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    function buildSingleReceiptCardHtml(ctx, copyLabel = '') {
+      return `
+        <div class="rounded-xl border-2 border-slate-800 bg-white p-4 text-slate-900 shadow-xs">
+          <div class="flex items-start justify-between border-b border-slate-200 pb-2.5 mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-blue-900 text-white flex items-center justify-center font-extrabold text-xs">MH</div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-extrabold tracking-tight text-blue-950">MOZAMMEL HOMES</span>
+                  ${
+                    copyLabel
+                      ? `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-50 text-blue-900 border border-blue-200">${escapeHtml(copyLabel)}</span>`
+                      : ''
+                  }
+                </div>
+                <p class="text-[11px] text-slate-500">51, North Mugdapara, Dhaka-1214. • Service Charge Receipt</p>
+              </div>
+            </div>
+            <div class="text-right text-[11px] leading-snug bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <p><span class="text-slate-500">Receipt No:</span> <span class="font-extrabold text-blue-950">${escapeHtml(ctx.receiptNo)}</span></p>
+              <p><span class="text-slate-500">Date:</span> <span class="font-semibold">${escapeHtml(ctx.date)}</span> • <span class="text-slate-500">Period:</span> <span class="font-bold text-emerald-700">${MONTHS[ctx.month] || ''} ${ctx.year}</span></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-gradient-to-r from-blue-50/70 via-slate-50 to-emerald-50/70 p-2.5 rounded-xl border border-slate-200 mb-2.5">
+            <div><span class="text-[10px] font-semibold text-slate-500 block">Unit ID</span><strong class="text-xs font-extrabold text-slate-900">${escapeHtml(ctx.unitId)}</strong></div>
+            <div><span class="text-[10px] font-semibold text-slate-500 block">Occupant</span><strong class="text-xs font-bold text-slate-900">${escapeHtml(ctx.occupant)}</strong></div>
+            <div><span class="text-[10px] font-semibold text-slate-500 block">Method</span><strong class="text-xs font-bold text-blue-900">${escapeHtml(ctx.method)}</strong></div>
+            <div class="bg-white rounded-lg px-2 py-1 border border-emerald-200">
+              <span class="text-[10px] font-semibold text-emerald-700 block">Amount Paid</span>
+              <strong class="text-sm font-extrabold text-emerald-700">${formatBdt(ctx.amount)}</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-3 text-[11px]">
+            <div class="border border-slate-200 bg-slate-50/70 rounded-lg px-2.5 py-1.5"><span class="text-slate-500">Monthly Charge:</span> <strong class="text-slate-900">${formatBdt(ctx.charge)}</strong></div>
+            <div class="border border-emerald-200 bg-emerald-50/60 rounded-lg px-2.5 py-1.5"><span class="text-emerald-700">Month Collected:</span> <strong class="text-emerald-700">${formatBdt(ctx.displayCollected)}</strong></div>
+            <div class="border border-rose-200 bg-rose-50/60 rounded-lg px-2.5 py-1.5"><span class="text-rose-700">Month Due:</span> <strong class="text-rose-700">${formatBdt(ctx.displayDue)}</strong></div>
+          </div>
+
+          <div class="flex items-end justify-between gap-10 pt-3 border-t border-dashed border-slate-300 text-[11px] whitespace-nowrap">
+            <span class="text-slate-500 text-left">Issued By: <strong class="text-slate-800">${escapeHtml(ctx.issuedBy)}</strong></span>
+            <span class="ml-auto inline-flex flex-col items-center text-center">
+              <span class="inline-block w-44 border-b border-slate-700 mb-1"></span>
+              <span class="font-bold text-slate-700 text-center">Authorized Signature</span>
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
+    function reRenderReceiptPreviewCopies() {
+      if (!lastReceiptContext) return;
+      const copies = Number(document.getElementById('receiptCopiesMode')?.value || 2);
+      if (copies === 2) {
+        document.getElementById('receiptPreviewBody').innerHTML = `
+          <div class="two-up-print-grid space-y-6">
+            ${buildSingleReceiptCardHtml(lastReceiptContext, 'Office Copy')}
+            <div class="cut-divider-line relative flex items-center justify-center my-6 py-3">
+              <span class="bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 border border-slate-200 rounded-full">✂ Cut Along Line (2 Receipts Per Page)</span>
+            </div>
+            ${buildSingleReceiptCardHtml(lastReceiptContext, 'Occupant Copy')}
+          </div>
+        `;
+      } else {
+        document.getElementById('receiptPreviewBody').innerHTML = buildSingleReceiptCardHtml(lastReceiptContext, 'Money Receipt');
+      }
+    }
+
+    function populatePrintableReceipt(overrideEntry = null) {
+      const unitId = normalizeUnitId(
+        overrideEntry?.unitId || document.getElementById('entryUnitInput').value || selectedEntryUnit
+      );
+      const year = Number(overrideEntry?.year ?? document.getElementById('entryYear').value);
+      const month = Number(overrideEntry?.month ?? document.getElementById('entryMonth').value);
+      const date = overrideEntry?.date || document.getElementById('entryDate').value || new Date().toISOString().slice(0, 10);
+      const method = overrideEntry?.method || document.getElementById('entryMethod').value || 'Cash';
+
+      const latestForUnitPeriod =
+        overrideEntry ||
+        state.entries.find(
+          (e) => e.unitId === unitId && Number(e.year) === year && Number(e.month) === month
+        );
+
+      const typedAmount = Number(document.getElementById('entryAmount').value || 0);
+      const amount = Number(
+        overrideEntry?.amount ?? (typedAmount > 0 ? typedAmount : latestForUnitPeriod?.amount || 0)
+      );
+
+      const receiptNo =
+        overrideEntry?.receiptNo ||
+        document.getElementById('entryReceiptNo').value.trim() ||
+        latestForUnitPeriod?.receiptNo ||
+        `MH-${year}-${unitId}-${MONTHS[month]}`;
+
+      const unit = state.units[unitId] || { occupant: `Unit ${unitId}`, monthlyCharge: 2000 };
+      const charge = Number(unit.monthlyCharge || 0);
+      const existingMonth = getUnitMonthCollected(unitId, year, month);
+      const displayCollected = overrideEntry
+        ? existingMonth
+        : existingMonth + (typedAmount > 0 && !latestForUnitPeriod ? typedAmount : 0);
+      const displayDue = Math.max(0, charge - displayCollected);
+      const issuedBy = overrideEntry?.createdBy || getCurrentUser()?.login || ADMIN_EMAIL;
+
+      document.getElementById('rcptNoText').textContent = receiptNo;
+      document.getElementById('rcptDateText').textContent = date;
+      document.getElementById('rcptPeriodText').textContent = `${MONTHS[month] || ''} ${year}`;
+      document.getElementById('rcptUnitText').textContent = unitId;
+      document.getElementById('rcptOccupantText').textContent = unit.occupant || `Unit ${unitId}`;
+      document.getElementById('rcptMethodText').textContent = method;
+      document.getElementById('rcptAmountText').textContent = formatBdt(amount);
+      document.getElementById('rcptChargeText').textContent = formatBdt(charge);
+      document.getElementById('rcptCollectedText').textContent = formatBdt(displayCollected);
+      document.getElementById('rcptDueText').textContent = formatBdt(displayDue);
+      document.getElementById('rcptIssuedByText').textContent = issuedBy;
+
+      lastReceiptContext = {
+        unitId,
+        occupant: unit.occupant || `Unit ${unitId}`,
+        year,
+        month,
+        date,
+        method,
+        amount,
+        receiptNo,
+        charge,
+        displayCollected,
+        displayDue,
+        issuedBy
+      };
+
+      reRenderReceiptPreviewCopies();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function getCurrentUser() {
+      if (!state.sessionUserId) return null;
+      return state.users.find((u) => u.id === state.sessionUserId) || null;
+    }
+
+    function getCurrentRole() {
+      const user = getCurrentUser();
+      return user ? user.role : 'VIEWER';
+    }
+
+    function handleMandatoryLogin() {
+      const identifier = document.getElementById('loginIdentifierInput').value.trim().toLowerCase();
+      const password = document.getElementById('loginPasswordInput').value;
+      const errEl = document.getElementById('loginErrorText');
+
+      const found = state.users.find(
+        (u) => u.login.toLowerCase() === identifier && u.password === hashPassword(password)
+      );
+
+      if (!found) {
+        errEl.textContent = 'Invalid User ID/Email or Password.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      state.sessionUserId = found.id;
+      saveState();
+      document.getElementById('loginLockOverlay').classList.add('hidden');
+      document.getElementById('loginPasswordInput').value = '';
+      applyRoleSecurityUI();
+      renderAllViews();
+      showToast(`Signed in as ${found.name} (${found.role})`);
+    }
+
+    function logoutUser() {
+      state.sessionUserId = null;
+      saveState();
+      document.getElementById('loginLockOverlay').classList.remove('hidden');
+      document.getElementById('loginIdentifierInput').focus();
+    }
+
+    function checkAuthOnLoad() {
+      const user = getCurrentUser();
+      if (!user) {
+        document.getElementById('loginLockOverlay').classList.remove('hidden');
+      } else {
+        document.getElementById('loginLockOverlay').classList.add('hidden');
+      }
+      if (state.pinSettings.enabled && state.pinSettings.code && user) {
+        document.getElementById('pinLockOverlay').classList.remove('hidden');
+      }
+    }
+
+    function applyRoleSecurityUI() {
+      const user = getCurrentUser();
+      const role = getCurrentRole();
+      const badge = document.getElementById('roleBadge');
+      const userLabel = document.getElementById('activeUserLabel');
+
+      userLabel.textContent = user ? `${user.name} (${user.login})` : 'Signed Out';
+      badge.textContent = role;
+
+      const isAdmin = role === 'ADMIN';
+      const canEnter = role === 'ADMIN' || role === 'MEMBER';
+
+      document.querySelectorAll('.admin-only').forEach((el) => {
+        el.classList.toggle('hidden', !isAdmin);
+      });
+
+      document.getElementById('usersBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('pinSettingsBtn').classList.toggle('hidden', !isAdmin);
+
+      document.getElementById('saveEntryBtn').disabled = !canEnter;
+      document.getElementById('saveEntryBtn').classList.toggle('opacity-50', !canEnter);
+      document.getElementById('saveEntryBtn').classList.toggle('cursor-not-allowed', !canEnter);
+    }
+
+    function openUsersModal() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      renderUsersTable();
+      openModal('usersModal');
+    }
+
+    function createUserAccountByAdmin() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const name = document.getElementById('newUserName').value.trim();
+      const login = document.getElementById('newUserLogin').value.trim().toLowerCase();
+      const password = document.getElementById('newUserPassword').value;
+      const role = document.getElementById('newUserRole').value;
+
+      if (!name || !login || password.length < 6) return;
+      if (state.users.some((u) => u.login.toLowerCase() === login)) {
+        showToast('User ID / Email already exists.');
+        return;
+      }
+
+      state.users.push({
+        id: `usr-${Date.now()}`,
+        name,
+        login,
+        password: hashPassword(password),
+        role
+      });
+      saveState();
+      document.getElementById('newUserName').value = '';
+      document.getElementById('newUserLogin').value = '';
+      document.getElementById('newUserPassword').value = '';
+      renderUsersTable();
+      showToast(`Created ${role} account for ${login}`);
+    }
+
+    function deleteUserAccount(userId) {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const target = state.users.find((u) => u.id === userId);
+      if (!target || target.login.toLowerCase() === ADMIN_EMAIL) {
+        showToast('Primary Admin account cannot be deleted.');
+        return;
+      }
+      state.users = state.users.filter((u) => u.id !== userId);
+      saveState();
+      renderUsersTable();
+      showToast('User account removed.');
+    }
+
+    function renderUsersTable() {
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = state.users
+        .map(
+          (u) => `
+          <tr>
+            <td class="py-2 px-3 font-semibold text-slate-800">${escapeHtml(u.name)}</td>
+            <td class="py-2 px-3 text-slate-600">${escapeHtml(u.login)}</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">${u.role}</span></td>
+            <td class="py-2 px-3 text-right">
+              ${
+                u.login.toLowerCase() === ADMIN_EMAIL
+                  ? '<span class="text-[11px] text-slate-400">Primary Admin</span>'
+                  : `<button type="button" onclick="deleteUserAccount('${u.id}')" class="text-rose-600 hover:underline font-semibold cursor-pointer">Delete</button>`
+              }
+            </td>
+          </tr>
+        `
+        )
+        .join('');
+    }
+
+    function openPinSettingsModal() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      document.getElementById('pinEnabledCheckbox').checked = Boolean(state.pinSettings.enabled);
+      document.getElementById('pinCodeInput').value = state.pinSettings.code || '';
+      openModal('pinSettingsModal');
+    }
+
+    function savePinSettings() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const enabled = document.getElementById('pinEnabledCheckbox').checked;
+      const code = document.getElementById('pinCodeInput').value.trim();
+      if (enabled && code.length < 4) {
+        showToast('Enter at least 4 digits for PIN.');
+        return;
+      }
+      state.pinSettings = { enabled, code };
+      saveState();
+      closeModal('pinSettingsModal');
+      showToast('PIN settings updated.');
+    }
+
+    function lockPinNow() {
+      closeModal('pinSettingsModal');
+      document.getElementById('pinLockOverlay').classList.remove('hidden');
+      document.getElementById('pinUnlockInput').value = '';
+      document.getElementById('pinUnlockInput').focus();
+    }
+
+    function unlockPinScreen() {
+      const entered = document.getElementById('pinUnlockInput').value.trim();
+      const err = document.getElementById('pinUnlockError');
+      if (entered === state.pinSettings.code) {
+        err.classList.add('hidden');
+        document.getElementById('pinLockOverlay').classList.add('hidden');
+      } else {
+        err.textContent = 'Incorrect PIN.';
+        err.classList.remove('hidden');
+      }
+    }
+
+    function openCloudSyncModal() {
+      document.getElementById('sbProjectUrl').value = state.supabaseConfig.url || '';
+      document.getElementById('sbAnonKey').value = state.supabaseConfig.anonKey || '';
+      openModal('cloudSyncModal');
+    }
+
+    function initSupabaseIfConfigured() {
+      const { url, anonKey } = state.supabaseConfig || {};
+      const badge = document.getElementById('syncStatusBadge');
+      if (url && anonKey && window.supabase) {
+        supabaseClient = window.supabase.createClient(url, anonKey);
+        badge.textContent = 'Supabase Ready';
+        badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+      } else {
+        supabaseClient = null;
+        badge.textContent = 'Local Only';
+        badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+      }
+    }
+
+    async function saveSupabaseConfigAndSync() {
+      const url = document.getElementById('sbProjectUrl').value.trim();
+      const anonKey = document.getElementById('sbAnonKey').value.trim();
+      state.supabaseConfig = { url, anonKey };
+      saveState();
+      initSupabaseIfConfigured();
+      await pushToSupabase();
+      closeModal('cloudSyncModal');
+    }
+
+    async function pushToSupabase() {
+      if (!supabaseClient) return;
+      const role = getCurrentRole();
+      try {
+        if (role === 'ADMIN') {
+          const unitRows = getAllUnitIds().map((id) => ({
+            id,
+            occupant: state.units[id].occupant,
+            monthly_charge: Number(state.units[id].monthlyCharge || 0),
+            status: state.units[id].status || 'Occupied'
+          }));
+          await supabaseClient.from('building_units').upsert(unitRows, { onConflict: 'id' });
+
+          if (state.entries.length > 0) {
+            await supabaseClient.from('service_entries').upsert(state.entries, { onConflict: 'id' });
+          }
+
+          const expRows = state.expenses.map((x) => ({
+            id: x.id,
+            date: x.date,
+            year: x.year,
+            month: x.month,
+            category: x.category,
+            note: x.note,
+            amount: Number(x.amount || 0)
+          }));
+          if (expRows.length > 0) {
+            await supabaseClient.from('building_expenses').upsert(expRows, { onConflict: 'id' });
+          }
+          showToast('Synced all data to Supabase.');
+        } else if (role === 'MEMBER') {
+          if (state.entries.length > 0) {
+            await supabaseClient.from('service_entries').upsert(state.entries, { onConflict: 'id' });
+          }
+          showToast('Synced service entries to Supabase.');
+        }
+      } catch (err) {
+        showToast('Cloud sync failed (check Supabase tables/RLS).');
+      }
+    }
+
+    async function pullFromSupabase() {
+      if (!supabaseClient) {
+        showToast('Configure Supabase URL & Key first.');
+        return;
+      }
+      try {
+        const [uRes, eRes, xRes] = await Promise.all([
+          supabaseClient.from('building_units').select('*'),
+          supabaseClient.from('service_entries').select('*'),
+          supabaseClient.from('building_expenses').select('*')
+        ]);
+
+        if (uRes.data && Array.isArray(uRes.data)) {
+          uRes.data.forEach((row) => {
+            const norm = normalizeUnitId(row.id);
+            if (state.units[norm]) {
+              state.units[norm] = {
+                id: norm,
+                occupant: row.occupant || `Unit ${norm}`,
+                monthlyCharge: Number(row.monthly_charge ?? row.monthlyCharge ?? 2000),
+                status: row.status || 'Occupied'
+              };
+            }
+          });
+        }
+
+        if (eRes.data && Array.isArray(eRes.data)) {
+          state.entries = eRes.data.map((r) => ({ ...r, unitId: normalizeUnitId(r.unitId || r.unit_id) }));
+        }
+
+        if (xRes.data && Array.isArray(xRes.data)) {
+          state.expenses = xRes.data;
+        }
+
+        saveState();
+        renderAllViews();
+        showToast('Pulled latest data from Supabase.');
+      } catch (err) {
+        showToast('Could not pull from Supabase.');
+      }
+    }
+
+    function switchTab(tabName) {
+      ['entry', 'monthly', 'yearly', 'units', 'expenses'].forEach((t) => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          btn.className = 'tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap cursor-pointer';
+        } else {
+          btn.className = 'tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer';
+        }
+      });
+      renderAllViews();
+    }
+
+    function initSelectors() {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const years = [currentYear - 1, currentYear, currentYear + 1];
+
+      const unitSelect = document.getElementById('entryUnitSelect');
+      const allIds = getAllUnitIds();
+      unitSelect.innerHTML = allIds.map((id) => `<option value="${id}">${id}</option>`).join('');
+
+      ['entryYear', 'monthlyYearSelect', 'yearlyYearSelect', 'expenseYearFilter'].forEach((id) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = years.map((y) => `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}</option>`).join('');
+      });
+
+      const currentMonthIdx = now.getMonth();
+      ['entryMonth', 'monthlyMonthSelect', 'expenseMonthFilter'].forEach((id) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = MONTHS.map((m, idx) => `<option value="${idx}" ${idx === currentMonthIdx ? 'selected' : ''}>${m}</option>`).join('');
+      });
+
+      document.getElementById('entryDate').valueAsDate = now;
+      selectEntryUnit('1A');
+    }
+
+    function renderQuickUnitPills() {
+      const container = document.getElementById('quickUnitPills');
+      const year = Number(document.getElementById('entryYear').value);
+      const month = Number(document.getElementById('entryMonth').value);
+      const ids = getAllUnitIds();
+
+      container.innerHTML = ids
+        .map((id) => {
+          const isSelected = id === selectedEntryUnit;
+          const collected = getUnitMonthCollected(id, year, month);
+          const charge = Number(state.units[id]?.monthlyCharge || 0);
+          const isPaid = charge > 0 && collected >= charge;
+          const isPartial = collected > 0 && collected < charge;
+
+          let tone = 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+          if (isSelected) {
+            tone = 'bg-blue-600 text-white border-blue-600 shadow-sm';
+          } else if (isPaid) {
+            tone = 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+          } else if (isPartial) {
+            tone = 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100';
+          }
+
+          return `<button type="button" onclick="selectEntryUnit('${id}')" class="py-1.5 px-2 rounded-lg border text-xs font-extrabold tabular-nums transition cursor-pointer ${tone}">${id}</button>`;
+        })
+        .join('');
+
+      updateQuickUnitHint();
+    }
+
+    function updateQuickUnitHint() {
+      const year = document.getElementById('entryYear').value;
+      const monthIdx = Number(document.getElementById('entryMonth').value);
+      document.getElementById('quickUnitPeriodHint').textContent = `Period: ${MONTHS[monthIdx]} ${year}`;
+    }
+
+    function selectEntryUnit(rawId) {
+      const id = normalizeUnitId(rawId);
+      selectedEntryUnit = id;
+      document.getElementById('entryUnitSelect').value = id;
+      document.getElementById('entryUnitInput').value = id;
+      recalculateEntryLive();
+      renderQuickUnitPills();
+    }
+
+    function onEntryUnitSelectChange(val) {
+      selectEntryUnit(val);
+    }
+
+    function onEntryUnitInputChange(val) {
+      const cleaned = val.trim().toUpperCase();
+      if (/^([1-9][A-D]|[A-D][1-9])$/.test(cleaned)) {
+        const norm = normalizeUnitId(cleaned);
+        selectedEntryUnit = norm;
+        document.getElementById('entryUnitSelect').value = norm;
+        recalculateEntryLive();
+        renderQuickUnitPills();
+      }
+    }
+
+    function getUnitMonthCollected(unitId, year, month) {
+      return state.entries
+        .filter((e) => e.unitId === unitId && Number(e.year) === Number(year) && Number(e.month) === Number(month))
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    }
+
+    function getUnitYearCollected(unitId, year) {
+      return state.entries
+        .filter((e) => e.unitId === unitId && Number(e.year) === Number(year))
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    }
+
+    function recalculateEntryLive() {
+      const unitId = selectedEntryUnit;
+      const year = Number(document.getElementById('entryYear').value);
+      const month = Number(document.getElementById('entryMonth').value);
+      const typedAmount = Number(document.getElementById('entryAmount').value || 0);
+
+      const unit = state.units[unitId] || { occupant: `Unit ${unitId}`, monthlyCharge: 2000 };
+      const charge = Number(unit.monthlyCharge || 0);
+      const existingMonth = getUnitMonthCollected(unitId, year, month);
+      const projectedMonth = existingMonth + typedAmount;
+      const monthDue = Math.max(0, charge - projectedMonth);
+      const yearlyCollected = getUnitYearCollected(unitId, year) + typedAmount;
+
+      document.getElementById('liveUnitDisplay').textContent = `${unitId} • ${unit.occupant}`;
+      document.getElementById('liveMonthlyCharge').textContent = formatBdt(charge);
+      document.getElementById('liveMonthCollected').textContent = formatBdt(projectedMonth);
+      document.getElementById('liveMonthDue').textContent = formatBdt(monthDue);
+      document.getElementById('liveYearlyCollected').textContent = formatBdt(yearlyCollected);
+    }
+
+    function closeReceiptPreview() {
+      document.body.classList.remove('printing-receipt');
+      document.getElementById('directPrintRoot').classList.add('hidden');
+      document.getElementById('directPrintRoot').innerHTML = '';
+      closeModal('receiptPreviewModal');
+      document.getElementById('printableReceiptSheet').classList.add('hidden');
+    }
+
+    function printHtmlInSandboxFrame(receiptHtml) {
+      try {
+        const existingFrame = document.getElementById('receiptPrintIframe');
+        if (existingFrame) existingFrame.remove();
+
+        const iframe = document.createElement('iframe');
+        iframe.id = 'receiptPrintIframe';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '1px';
+        iframe.style.height = '1px';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+        iframe.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow && iframe.contentWindow.document;
+        if (!doc) return false;
+
+        doc.open();
+        doc.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="UTF-8" />
+            <title>MOZAMMEL HOMES — Money Receipt</title>
+            <script src="https://cdn.tailwindcss.com"><\/script>
+            <style>
+              * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              body { font-family: 'Inter', 'Noto Sans Bengali', Arial, sans-serif; color: #0f172a; margin: 12px; background: #ffffff; }
+              @page { size: A4 portrait; margin: 10mm; }
+            </style>
+          </head>
+          <body>
+            <div>${receiptHtml}</div>
+          </body>
+          </html>
+        `);
+        doc.close();
+
+        setTimeout(() => {
+          try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+          } catch (e) {}
+        }, 250);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function triggerBrowserPrint() {
+      try {
+        const previewHtml = document.getElementById('receiptPreviewBody')?.innerHTML || '';
+        const printRoot = document.getElementById('directPrintRoot');
+        printRoot.innerHTML = `<div class="max-w-2xl mx-auto p-2 bg-white text-slate-900">${previewHtml}</div>`;
+        printRoot.classList.remove('hidden');
+        document.body.classList.add('printing-receipt');
+
+        const docMarkup = `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="UTF-8" />
+            <title>MOZAMMEL HOMES — Money Receipt</title>
+            <script src="https://cdn.tailwindcss.com"><\/script>
+            <style>
+              * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              body { font-family: 'Inter', 'Noto Sans Bengali', Arial, sans-serif; color: #0f172a; margin: 14px; background: #ffffff; }
+              .no-print-bar { text-align: center; margin-bottom: 14px; }
+              .no-print-bar button { padding: 8px 16px; font-weight: bold; cursor: pointer; border-radius: 8px; background: #1e3a8a; color: #ffffff; border: none; }
+              @media print { .no-print-bar { display: none; } @page { size: A4 portrait; margin: 10mm; } }
+            </style>
+          </head>
+          <body>
+            <div class="no-print-bar">
+              <button type="button" onclick="window.print()">🖨️ Print Receipt</button>
+            </div>
+            <div>${previewHtml}</div>
+            <script>
+              window.addEventListener('load', function () {
+                setTimeout(function () {
+                  try { window.focus(); window.print(); } catch (e) {}
+                }, 300);
+              });
+            <\/script>
+          </body>
+          </html>
+        `;
+
+        let openedWindow = null;
+        try {
+          openedWindow = window.open('', '_blank', 'width=820,height=720');
+        } catch (e) {
+          openedWindow = null;
+        }
+
+        if (openedWindow && openedWindow.document) {
+          openedWindow.document.open();
+          openedWindow.document.write(docMarkup);
+          openedWindow.document.close();
+          showToast('Opened receipt print window.');
+        } else {
+          const framePrinted = printHtmlInSandboxFrame(previewHtml);
+          if (framePrinted) {
+            showToast('Sent receipt to print dialog.');
+          } else if (typeof window.print === 'function') {
+            window.print();
+          } else {
+            showToast('Popup/print blocked in preview. Open in browser tab or press Ctrl+P.');
+          }
+        }
+
+        setTimeout(() => {
+          document.body.classList.remove('printing-receipt');
+          printRoot.classList.add('hidden');
+        }, 1200);
+      } catch (err) {
+        showToast('Print blocked by browser/frame. Open in a new tab or use Ctrl+P / Cmd+P.');
+      }
+    }
+
+    function handlePrintReceipt(overrideEntry = null) {
+      try {
+        populatePrintableReceipt(overrideEntry);
+        openModal('receiptPreviewModal');
+      } catch (err) {
+        showToast('Unable to open receipt preview.');
+      }
+    }
+
+    function fillFullMonthDue() {
+      const year = Number(document.getElementById('entryYear').value);
+      const month = Number(document.getElementById('entryMonth').value);
+      const charge = Number(state.units[selectedEntryUnit]?.monthlyCharge || 0);
+      const existing = getUnitMonthCollected(selectedEntryUnit, year, month);
+      const due = Math.max(0, charge - existing);
+      document.getElementById('entryAmount').value = due;
+      recalculateEntryLive();
+    }
+
+    async function handleSaveAndSync() {
+      const role = getCurrentRole();
+      if (role !== 'ADMIN' && role !== 'MEMBER') {
+        showToast('Viewer role cannot save entries.');
+        return;
+      }
+
+      const unitId = normalizeUnitId(document.getElementById('entryUnitInput').value || selectedEntryUnit);
+      const amount = Number(document.getElementById('entryAmount').value || 0);
+      if (amount <= 0) {
+        showToast('Enter a valid positive amount.');
+        return;
+      }
+
+      const date = document.getElementById('entryDate').value;
+      const year = Number(document.getElementById('entryYear').value);
+      const month = Number(document.getElementById('entryMonth').value);
+      const method = document.getElementById('entryMethod').value;
+      const manualReceipt = document.getElementById('entryReceiptNo').value.trim();
+      const receiptNo = manualReceipt || `MH-${year}-${String(state.entries.length + 1).padStart(3, '0')}`;
+
+      const entry = {
+        id: `ent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        unitId,
+        receiptNo,
+        date,
+        year,
+        month,
+        amount,
+        method,
+        createdBy: getCurrentUser()?.login || 'unknown'
+      };
+
+      state.entries.unshift(entry);
+      saveState();
+      await pushToSupabase();
+
+      document.getElementById('entryAmount').value = '';
+      document.getElementById('entryReceiptNo').value = '';
+      renderAllViews();
+      showToast(`Saved ${formatBdt(amount)} for Unit ${unitId} (${receiptNo})`);
+    }
+
+    function setMonthlyDueOnly() {
+      document.getElementById('monthlyStatusFilter').value = 'DUE_ONLY';
+      renderMonthlyCollect();
+    }
+
+    function getUnitMonthStatus(charge, collected) {
+      if (charge <= 0 || collected >= charge) return 'PAID';
+      if (collected > 0) return 'PARTIAL';
+      return 'UNPAID';
+    }
+
+    function renderMonthlyCollect() {
+      const year = Number(document.getElementById('monthlyYearSelect').value);
+      const month = Number(document.getElementById('monthlyMonthSelect').value);
+      const groupFilter = document.getElementById('monthlyGroupFilter').value;
+      const statusFilter = document.getElementById('monthlyStatusFilter').value;
+
+      const allIds = getAllUnitIds();
+      let totalTarget = 0;
+      let totalCollected = 0;
+      let totalDue = 0;
+      let paidCount = 0;
+
+      const rows = allIds.map((id) => {
+        const u = state.units[id] || { id, occupant: `Unit ${id}`, monthlyCharge: 2000 };
+        const charge = Number(u.monthlyCharge || 0);
+        const collected = getUnitMonthCollected(id, year, month);
+        const due = Math.max(0, charge - collected);
+        const status = getUnitMonthStatus(charge, collected);
+
+        totalTarget += charge;
+        totalCollected += collected;
+        totalDue += due;
+        if (status === 'PAID') paidCount++;
+
+        return { id, occupant: u.occupant, charge, collected, due, status };
+      });
+
+      const pct = totalTarget > 0 ? ((totalCollected / totalTarget) * 100).toFixed(1) : '0.0';
+      document.getElementById('monthlyKpis').innerHTML = `
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <p class="text-xs text-slate-500 font-semibold">Monthly Target</p>
+          <p class="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">${formatBdt(totalTarget)}</p>
+        </div>
+        <div class="bg-emerald-50 rounded-xl p-3.5 border border-emerald-200">
+          <p class="text-xs text-emerald-700 font-semibold">Collected (${pct}%)</p>
+          <p class="text-lg font-extrabold text-emerald-700 tabular-nums mt-0.5">${formatBdt(totalCollected)}</p>
+        </div>
+        <div class="bg-rose-50 rounded-xl p-3.5 border border-rose-200">
+          <p class="text-xs text-rose-700 font-semibold">Total Due</p>
+          <p class="text-lg font-extrabold text-rose-700 tabular-nums mt-0.5">${formatBdt(totalDue)}</p>
+        </div>
+        <div class="bg-blue-50 rounded-xl p-3.5 border border-blue-200">
+          <p class="text-xs text-blue-700 font-semibold">Paid Units</p>
+          <p class="text-lg font-extrabold text-blue-700 tabular-nums mt-0.5">${paidCount} / 36</p>
+        </div>
+      `;
+
+      const matrixContainer = document.getElementById('monthlyMatrixGrid');
+      const floorsDesc = [...FLOORS].reverse();
+      matrixContainer.innerHTML = floorsDesc
+        .map((floor) => {
+          const cells = GROUPS.map((g) => {
+            const uid = `${floor}${g}`;
+            const r = rows.find((x) => x.id === uid);
+            let cls = 'bg-rose-50 border-rose-200 text-rose-800';
+            if (r.status === 'PAID') cls = 'bg-emerald-50 border-emerald-200 text-emerald-800';
+            else if (r.status === 'PARTIAL') cls = 'bg-amber-50 border-amber-200 text-amber-800';
+
+            return `<button type="button" onclick="quickJumpToEntry('${uid}', ${year}, ${month})" class="p-2 rounded-lg border text-left transition hover:brightness-95 cursor-pointer ${cls}">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-xs">${uid}</span>
+                <span class="text-[10px] font-bold">${r.status}</span>
+              </div>
+              <p class="text-[11px] font-semibold tabular-nums mt-0.5">${formatBdt(r.collected)}</p>
+            </button>`;
+          }).join('');
+          return `<div class="grid grid-cols-4 gap-2">${cells}</div>`;
+        })
+        .join('');
+
+      const floorBody = document.getElementById('floorSummaryBody');
+      floorBody.innerHTML = FLOORS.map((f) => {
+        const fRows = rows.filter((r) => r.id.startsWith(String(f)));
+        const fTarget = fRows.reduce((s, x) => s + x.charge, 0);
+        const fCol = fRows.reduce((s, x) => s + x.collected, 0);
+        const fDue = fRows.reduce((s, x) => s + x.due, 0);
+        const fPct = fTarget > 0 ? ((fCol / fTarget) * 100).toFixed(1) : '0.0';
+        return `<tr>
+          <td class="py-2 px-3 font-bold text-slate-800">Floor ${f}</td>
+          <td class="py-2 px-3 text-right">${formatBdt(fTarget)}</td>
+          <td class="py-2 px-3 text-right text-emerald-700 font-semibold">${formatBdt(fCol)}</td>
+          <td class="py-2 px-3 text-right text-rose-700 font-semibold">${formatBdt(fDue)}</td>
+          <td class="py-2 px-3 text-right font-bold">${fPct}%</td>
+        </tr>`;
+      }).join('');
+
+      const filtered = rows.filter((r) => {
+        const groupMatch = groupFilter === 'ALL' || r.id.endsWith(groupFilter);
+        let statusMatch = true;
+        if (statusFilter === 'PAID') statusMatch = r.status === 'PAID';
+        else if (statusFilter === 'PARTIAL') statusMatch = r.status === 'PARTIAL';
+        else if (statusFilter === 'UNPAID') statusMatch = r.status === 'UNPAID';
+        else if (statusFilter === 'DUE_ONLY') statusMatch = r.status === 'PARTIAL' || r.status === 'UNPAID';
+        return groupMatch && statusMatch;
+      });
+
+      const tableBody = document.getElementById('monthlyTableBody');
+      tableBody.innerHTML = filtered
+        .map((r) => {
+          let badgeCls = 'bg-rose-100 text-rose-700';
+          if (r.status === 'PAID') badgeCls = 'bg-emerald-100 text-emerald-700';
+          else if (r.status === 'PARTIAL') badgeCls = 'bg-amber-100 text-amber-700';
+
+          return `<tr>
+            <td class="py-2 px-3 font-extrabold text-slate-900">${r.id}</td>
+            <td class="py-2 px-3 text-slate-700">${escapeHtml(r.occupant)}</td>
+            <td class="py-2 px-3 text-right">${formatBdt(r.charge)}</td>
+            <td class="py-2 px-3 text-right text-emerald-700 font-semibold">${formatBdt(r.collected)}</td>
+            <td class="py-2 px-3 text-right text-rose-700 font-semibold">${formatBdt(r.due)}</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badgeCls}">${r.status}</span></td>
+            <td class="py-2 px-3 text-right no-print">
+              <button type="button" onclick="quickJumpToEntry('${r.id}', ${year}, ${month})" class="text-xs font-bold text-blue-600 hover:underline cursor-pointer">+ Collect</button>
+            </td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    function quickJumpToEntry(unitId, year, month) {
+      switchTab('entry');
+      document.getElementById('entryYear').value = year;
+      document.getElementById('entryMonth').value = month;
+      selectEntryUnit(unitId);
+      const charge = Number(state.units[unitId]?.monthlyCharge || 0);
+      const existing = getUnitMonthCollected(unitId, year, month);
+      document.getElementById('entryAmount').value = Math.max(0, charge - existing);
+      recalculateEntryLive();
+    }
+
+    function renderYearlyCollect() {
+      const year = Number(document.getElementById('yearlyYearSelect').value);
+      const groupFilter = document.getElementById('yearlyGroupFilter').value;
+
+      const ids = getAllUnitIds().filter((id) => groupFilter === 'ALL' || id.endsWith(groupFilter));
+      let yearTarget = 0;
+      let yearCollected = 0;
+      let yearDue = 0;
+
+      const bodyHtml = ids
+        .map((id) => {
+          const monthlyCols = MONTHS.map((_, mIdx) => getUnitMonthCollected(id, year, mIdx));
+          const collected = monthlyCols.reduce((a, b) => a + b, 0);
+          const charge = Number(state.units[id]?.monthlyCharge || 0);
+          const target = charge * 12;
+          const due = Math.max(0, target - collected);
+          const pct = target > 0 ? ((collected / target) * 100).toFixed(0) : '0';
+
+          yearTarget += target;
+          yearCollected += collected;
+          yearDue += due;
+
+          return `<tr>
+            <td class="py-2 px-2.5 font-extrabold text-slate-900 sticky left-0 bg-white z-10">${id}</td>
+            ${monthlyCols.map((amt) => `<td class="py-2 px-2 text-slate-700">${amt > 0 ? amt.toLocaleString() : '—'}</td>`).join('')}
+            <td class="py-2 px-2.5 text-right font-semibold">${target.toLocaleString()}</td>
+            <td class="py-2 px-2.5 text-right text-emerald-700 font-bold">${collected.toLocaleString()}</td>
+            <td class="py-2 px-2.5 text-right text-rose-700 font-bold">${due.toLocaleString()}</td>
+            <td class="py-2 px-2.5 text-right font-bold">${pct}%</td>
+          </tr>`;
+        })
+        .join('');
+
+      document.getElementById('yearlyTableBody').innerHTML = bodyHtml;
+
+      const overallPct = yearTarget > 0 ? ((yearCollected / yearTarget) * 100).toFixed(1) : '0.0';
+      document.getElementById('yearlyKpis').innerHTML = `
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <p class="text-xs text-slate-500 font-semibold">Annual Target (${year})</p>
+          <p class="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">${formatBdt(yearTarget)}</p>
+        </div>
+        <div class="bg-emerald-50 rounded-xl p-3.5 border border-emerald-200">
+          <p class="text-xs text-emerald-700 font-semibold">Annual Collected (${overallPct}%)</p>
+          <p class="text-lg font-extrabold text-emerald-700 tabular-nums mt-0.5">${formatBdt(yearCollected)}</p>
+        </div>
+        <div class="bg-rose-50 rounded-xl p-3.5 border border-rose-200">
+          <p class="text-xs text-rose-700 font-semibold">Annual Due</p>
+          <p class="text-lg font-extrabold text-rose-700 tabular-nums mt-0.5">${formatBdt(yearDue)}</p>
+        </div>
+        <div class="bg-blue-50 rounded-xl p-3.5 border border-blue-200">
+          <p class="text-xs text-blue-700 font-semibold">Units Shown</p>
+          <p class="text-lg font-extrabold text-blue-700 tabular-nums mt-0.5">${ids.length}</p>
+        </div>
+      `;
+    }
+
+    function renderUnitSetup() {
+      const isAdmin = getCurrentRole() === 'ADMIN';
+      const tbody = document.getElementById('unitSetupTableBody');
+      tbody.innerHTML = getAllUnitIds()
+        .map((id) => {
+          const u = state.units[id] || { id, occupant: `Unit ${id}`, monthlyCharge: 2000, status: 'Occupied' };
+          return `<tr>
+            <td class="py-2 px-3 font-extrabold text-slate-900">${id}</td>
+            <td class="py-2 px-3">
+              <input id="occ-${id}" type="text" value="${escapeAttr(u.occupant)}" ${isAdmin ? '' : 'disabled'} class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium disabled:bg-slate-100" />
+            </td>
+            <td class="py-2 px-3">
+              <input id="chg-${id}" type="number" min="0" value="${Number(u.monthlyCharge || 0)}" ${isAdmin ? '' : 'disabled'} class="w-28 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold disabled:bg-slate-100" />
+            </td>
+            <td class="py-2 px-3">
+              <select id="sts-${id}" ${isAdmin ? '' : 'disabled'} class="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold bg-white disabled:bg-slate-100">
+                <option value="Occupied" ${u.status === 'Occupied' ? 'selected' : ''}>Occupied</option>
+                <option value="Vacant" ${u.status === 'Vacant' ? 'selected' : ''}>Vacant</option>
+              </select>
+            </td>
+            <td class="py-2 px-3 text-right">
+              ${
+                isAdmin
+                  ? `<button type="button" onclick="saveSingleUnit('${id}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Save</button>`
+                  : `<span class="text-xs text-slate-400">View Only</span>`
+              }
+            </td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    async function saveSingleUnit(id) {
+      if (getCurrentRole() !== 'ADMIN') return;
+      state.units[id] = {
+        id,
+        occupant: document.getElementById(`occ-${id}`).value.trim() || `Unit ${id}`,
+        monthlyCharge: Math.max(0, Number(document.getElementById(`chg-${id}`).value || 0)),
+        status: document.getElementById(`sts-${id}`).value
+      };
+      saveState();
+      await pushToSupabase();
+      recalculateEntryLive();
+      showToast(`Saved Unit ${id}`);
+    }
+
+    async function applyBulkCharge() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const target = document.getElementById('bulkTargetGroup').value;
+      const charge = Math.max(0, Number(document.getElementById('bulkChargeInput').value || 0));
+      getAllUnitIds().forEach((id) => {
+        if (target === 'ALL' || id.endsWith(target)) {
+          state.units[id].monthlyCharge = charge;
+        }
+      });
+      saveState();
+      await pushToSupabase();
+      renderUnitSetup();
+      recalculateEntryLive();
+      showToast(`Applied ${formatBdt(charge)} to ${target === 'ALL' ? 'all 36 units' : `Group ${target}`}`);
+    }
+
+    async function addExpenseEntry() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const category = document.getElementById('expenseCategory').value;
+      const note = document.getElementById('expenseNote').value.trim();
+      const amount = Number(document.getElementById('expenseAmount').value || 0);
+      if (!note || amount <= 0) return;
+
+      const year = Number(document.getElementById('expenseYearFilter').value);
+      const month = Number(document.getElementById('expenseMonthFilter').value);
+      const today = new Date().toISOString().slice(0, 10);
+
+      state.expenses.unshift({
+        id: `exp-${Date.now()}`,
+        date: today,
+        year,
+        month,
+        category,
+        note,
+        amount
+      });
+
+      saveState();
+      await pushToSupabase();
+      document.getElementById('expenseNote').value = '';
+      document.getElementById('expenseAmount').value = '';
+      renderExpensesView();
+      showToast('Expense added.');
+    }
+
+    async function deleteExpenseEntry(id) {
+      if (getCurrentRole() !== 'ADMIN') return;
+      state.expenses = state.expenses.filter((x) => x.id !== id);
+      saveState();
+      await pushToSupabase();
+      renderExpensesView();
+      showToast('Expense deleted.');
+    }
+
+    function renderExpensesView() {
+      const year = Number(document.getElementById('expenseYearFilter').value);
+      const month = Number(document.getElementById('expenseMonthFilter').value);
+      const isAdmin = getCurrentRole() === 'ADMIN';
+
+      const monthCollected = getAllUnitIds().reduce((sum, uid) => sum + getUnitMonthCollected(uid, year, month), 0);
+      const filteredExpenses = state.expenses.filter((x) => Number(x.year) === year && Number(x.month) === month);
+      const monthExpenseTotal = filteredExpenses.reduce((sum, x) => sum + Number(x.amount || 0), 0);
+      const netBalance = monthCollected - monthExpenseTotal;
+
+      document.getElementById('expenseNetCards').innerHTML = `
+        <div class="bg-emerald-50 rounded-xl p-3.5 border border-emerald-200">
+          <p class="text-xs text-emerald-700 font-semibold">Collected (${MONTHS[month]} ${year})</p>
+          <p class="text-lg font-extrabold text-emerald-700 tabular-nums mt-0.5">${formatBdt(monthCollected)}</p>
+        </div>
+        <div class="bg-rose-50 rounded-xl p-3.5 border border-rose-200">
+          <p class="text-xs text-rose-700 font-semibold">Total Expenses</p>
+          <p class="text-lg font-extrabold text-rose-700 tabular-nums mt-0.5">${formatBdt(monthExpenseTotal)}</p>
+        </div>
+        <div class="bg-blue-50 rounded-xl p-3.5 border border-blue-200">
+          <p class="text-xs text-blue-700 font-semibold">Net Balance</p>
+          <p class="text-lg font-extrabold ${netBalance >= 0 ? 'text-blue-700' : 'text-rose-700'} tabular-nums mt-0.5">${formatBdt(netBalance)}</p>
+        </div>
+      `;
+
+      document.getElementById('expensesTableBody').innerHTML =
+        filteredExpenses.length === 0
+          ? `<tr><td colspan="5" class="py-4 px-3 text-center text-slate-400">No expenses recorded for ${MONTHS[month]} ${year}.</td></tr>`
+          : filteredExpenses
+              .map(
+                (x) => `<tr>
+                  <td class="py-2 px-3">${escapeHtml(x.date)}</td>
+                  <td class="py-2 px-3 font-semibold">${escapeHtml(x.category)}</td>
+                  <td class="py-2 px-3">${escapeHtml(x.note)}</td>
+                  <td class="py-2 px-3 text-right text-rose-700 font-bold">${formatBdt(x.amount)}</td>
+                  <td class="py-2 px-3 text-right ${isAdmin ? '' : 'hidden'}">
+                    <button type="button" onclick="deleteExpenseEntry('${x.id}')" class="text-rose-600 hover:underline text-xs font-bold cursor-pointer">Delete</button>
+                  </td>
+                </tr>`
+              )
+              .join('');
+    }
+
+    function openReceiptsModal() {
+      renderReceiptsTable();
+      openModal('receiptsModal');
+    }
+
+    function renderReceiptsTable() {
+      const isAdmin = getCurrentRole() === 'ADMIN';
+      const tbody = document.getElementById('receiptsTableBody');
+      tbody.innerHTML =
+        state.entries.length === 0
+          ? `<tr><td colspan="7" class="py-4 px-3 text-center text-slate-400">No receipts yet.</td></tr>`
+          : state.entries
+              .slice(0, 60)
+              .map(
+                (e) => `<tr>
+                  <td class="py-2 px-3 font-semibold">${escapeHtml(e.receiptNo)}</td>
+                  <td class="py-2 px-3">${escapeHtml(e.date)}</td>
+                  <td class="py-2 px-3 font-extrabold">${escapeHtml(e.unitId)}</td>
+                  <td class="py-2 px-3">${MONTHS[Number(e.month)] || ''} ${e.year}</td>
+                  <td class="py-2 px-3 text-right text-emerald-700 font-bold">${formatBdt(e.amount)}</td>
+                  <td class="py-2 px-3 text-right">
+                    <button type="button" onclick="printReceiptById('${e.id}')" class="text-blue-600 hover:underline font-bold cursor-pointer">Print</button>
+                  </td>
+                  <td class="py-2 px-3 text-right ${isAdmin ? '' : 'hidden'}">
+                    <button type="button" onclick="deleteReceiptEntry('${e.id}')" class="text-rose-600 hover:underline font-bold cursor-pointer">Delete</button>
+                  </td>
+                </tr>`
+              )
+              .join('');
+    }
+
+    function printReceiptById(entryId) {
+      const found = state.entries.find((e) => e.id === entryId);
+      if (found) {
+        handlePrintReceipt(found);
+      }
+    }
+
+    function deleteReceiptEntry(entryId) {
+      if (getCurrentRole() !== 'ADMIN') return;
+      state.entries = state.entries.filter((e) => e.id !== entryId);
+      saveState();
+      renderReceiptsTable();
+      renderAllViews();
+      showToast('Receipt deleted.');
+    }
+
+    function exportBackupJson() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mozammel-homes-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleRestoreJson(event) {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+          state = loadState();
+          initSupabaseIfConfigured();
+          renderAllViews();
+          showToast('Backup restored successfully.');
+        } catch (err) {
+          showToast('Invalid JSON backup file.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function openResetModal() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      openModal('resetModal');
+    }
+
+    function confirmResetAllData() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const keepUsers = state.users;
+      const keepSession = state.sessionUserId;
+      const keepSb = state.supabaseConfig;
+      state = getDefaultState();
+      state.users = keepUsers;
+      state.sessionUserId = keepSession;
+      state.supabaseConfig = keepSb;
+      saveState();
+      closeModal('resetModal');
+      renderAllViews();
+      showToast('System data reset to defaults.');
+    }
+
+    function exportMonthlyCsv() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const year = Number(document.getElementById('monthlyYearSelect').value);
+      const month = Number(document.getElementById('monthlyMonthSelect').value);
+      const lines = ['Unit ID,Occupant,Monthly Charge,Collected,Due,Status'];
+      getAllUnitIds().forEach((id) => {
+        const u = state.units[id];
+        const charge = Number(u.monthlyCharge || 0);
+        const collected = getUnitMonthCollected(id, year, month);
+        const due = Math.max(0, charge - collected);
+        const status = getUnitMonthStatus(charge, collected);
+        lines.push(`${id},"${u.occupant}",${charge},${collected},${due},${status}`);
+      });
+      downloadCsv(lines.join('\n'), `mozammel-homes-monthly-${MONTHS[month]}-${year}.csv`);
+    }
+
+    function exportYearlyCsv() {
+      if (getCurrentRole() !== 'ADMIN') return;
+      const year = Number(document.getElementById('yearlyYearSelect').value);
+      const lines = ['Unit ID,Occupant,' + MONTHS.join(',') + ',Annual Target,Annual Collected,Annual Due'];
+      getAllUnitIds().forEach((id) => {
+        const u = state.units[id];
+        const mVals = MONTHS.map((_, idx) => getUnitMonthCollected(id, year, idx));
+        const collected = mVals.reduce((a, b) => a + b, 0);
+        const target = Number(u.monthlyCharge || 0) * 12;
+        const due = Math.max(0, target - collected);
+        lines.push(`${id},"${u.occupant}",${mVals.join(',')},${target},${collected},${due}`);
+      });
+      downloadCsv(lines.join('\n'), `mozammel-homes-yearly-${year}.csv`);
+    }
+
+    function downloadCsv(csvContent, filename) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function formatBdt(val) {
+      return `৳${Number(val || 0).toLocaleString()}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/'/g, '&#39;');
+    }
+
+    function renderAllViews() {
+      applyRoleSecurityUI();
+      renderQuickUnitPills();
+      recalculateEntryLive();
+      renderMonthlyCollect();
+      renderYearlyCollect();
+      renderUnitSetup();
+      renderExpensesView();
+    }
+
+    // Boot
+    initSelectors();
+    initSupabaseIfConfigured();
+    checkAuthOnLoad();
+    renderAllViews();
+  </script>
+</body>
+</html>
